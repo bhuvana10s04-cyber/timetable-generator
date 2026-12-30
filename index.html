@@ -1,0 +1,2449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Automated Time Table Generator (Offline)</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --surface: #ffffff;
+    --border: #d8e0eb;
+    --text: #182230;
+    --muted: #556476;
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --ok-bg: #ecfdf5;
+    --ok-border: #86efac;
+    --ok-text: #14532d;
+    --warn-bg: #fffbeb;
+    --warn-border: #fcd34d;
+    --warn-text: #78350f;
+    --err-bg: #fef2f2;
+    --err-border: #fca5a5;
+    --err-text: #7f1d1d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #fff;
+    padding: 18px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 700; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  header .sub { font-size: 13px; opacity: 0.92; margin-top: 3px; }
+  .pill {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(255,255,255,0.2);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  .pill-saved {
+    background: rgba(16, 185, 129, 0.28);
+    border: 1px solid rgba(167, 243, 208, 0.5);
+  }
+  .pill-offline {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+  }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .container { max-width: 1280px; margin: 20px auto; padding: 0 18px 46px; }
+  .banner {
+    display: none;
+    padding: 11px 14px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    border: 1px solid var(--border);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .banner.ok { display: block; background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+  .banner.warn { display: block; background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+  .banner.err { display: block; background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+  .warnings-box {
+    display: none;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+  .warnings-box ul { margin: 6px 0 0 18px; padding: 0; }
+  .stats-strip {
+    display: none;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+  .stat-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .stat-value { font-size: 18px; font-weight: 700; color: #1e3a8a; margin-top: 2px; }
+  .stat-sub { font-size: 11.5px; color: var(--muted); }
+  .setup-grid {
+    display: grid;
+    grid-template-columns: minmax(290px, 1fr) minmax(380px, 1.5fr);
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 840px) { .setup-grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+  }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .badge-auto {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    background: #dbeafe;
+    color: #1e40af;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-lab {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #7c3aed;
+    color: #fff;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .hint { font-weight: 400; color: #7c8b9c; font-size: 11px; }
+  input, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 13.5px;
+    margin-bottom: 10px;
+    color: var(--text);
+    background: #fff;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  button {
+    padding: 8px 13px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+  }
+  button:active { transform: translateY(1px); }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-white { background: #fff; color: #1e3a8a; }
+  .btn-white:hover { background: #e8efff; }
+  .btn-light { background: rgba(255,255,255,0.16); color: #fff; border-color: rgba(255,255,255,0.3); }
+  .btn-light:hover { background: rgba(255,255,255,0.28); }
+  .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+  .btn-outline:hover { background: #f1f5f9; }
+  .btn-sm { padding: 3px 8px; font-size: 12px; border-radius: 5px; margin-right: 4px; }
+  .btn-edit-sm { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .btn-edit-sm:hover { background: #dbeafe; }
+  .btn-danger-sm { background: #fff; color: #b91c1c; border: 1px solid #fecaca; padding: 3px 8px; font-size: 12px; border-radius: 5px; }
+  .btn-danger-sm:hover { background: #fef2f2; }
+  .btn-full { width: 100%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip {
+    font-size: 12px;
+    font-weight: 600;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 3px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    user-select: none;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .chip:hover { border-color: #64748b; }
+  .chip.room-lab { background: #f3e8ff; border-color: #c084fc; color: #6b21a8; }
+  .chip-kind {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.75);
+    text-transform: uppercase;
+  }
+  .chip.room-lab .chip-kind { background: #7c3aed; color: #fff; }
+  .fac-panel-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 280px) 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 780px) { .fac-panel-grid { grid-template-columns: 1fr; } }
+  .unavail-table { width: 100%; border-collapse: collapse; min-width: 420px; font-size: 12px; }
+  .unavail-table th, .unavail-table td { border: 1px solid var(--border); padding: 4px 5px; text-align: center; }
+  .unavail-table th { background: #f1f5f9; font-size: 11.5px; }
+  .avail-cell {
+    cursor: pointer;
+    user-select: none;
+    font-weight: 600;
+    font-size: 11px;
+    border-radius: 4px;
+    padding: 5px 4px;
+    transition: background 0.1s;
+  }
+  .avail-cell.free { background: #f0fdf4; color: #166534; }
+  .avail-cell.free:hover { background: #dcfce7; }
+  .avail-cell.blocked { background: #fef2f2; color: #b91c1c; }
+  .avail-cell.blocked:hover { background: #fee2e2; }
+  .day-toggle-btn {
+    background: transparent;
+    border: none;
+    font-weight: 700;
+    color: #334155;
+    cursor: pointer;
+    font-size: 11.5px;
+    padding: 2px 4px;
+    text-align: left;
+  }
+  .day-toggle-btn:hover { color: #b91c1c; text-decoration: underline; }
+  td.slot-drop { transition: background 0.12s, box-shadow 0.12s; }
+  td.drop-valid { background: #dcfce7 !important; box-shadow: inset 0 0 0 2px #16a34a; }
+  td.drop-invalid { background: #fee2e2 !important; box-shadow: inset 0 0 0 2px #dc2626; cursor: not-allowed; }
+  td.drop-hover { box-shadow: inset 0 0 0 3px #15803d !important; background: #bbf7d0 !important; }
+  .slot-box[draggable="true"] { cursor: grab; }
+  .slot-box[draggable="true"]:active { cursor: grabbing; }
+  .slot-box.dragging { opacity: 0.45; }
+  .drag-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .btn-undo {
+    background: #fefce8;
+    color: #854d0e;
+    border: 1px solid #fde047;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    border-radius: 7px;
+    font-weight: 600;
+  }
+  .btn-undo:hover { background: #fef9c3; }
+  .year-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0e7ff;
+    color: #3730a3;
+  }
+  .subjects-card { margin-bottom: 18px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+  th, td { border: 1px solid var(--border); padding: 8px 9px; text-align: center; vertical-align: middle; }
+  th { background: #f1f5f9; font-weight: 650; color: #334155; white-space: nowrap; }
+  .subjects-table th, .subjects-table td { text-align: left; }
+  .subjects-table td.num, .subjects-table th.num { text-align: center; white-space: nowrap; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .year-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .filter-pill {
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+  }
+  .filter-pill.active { background: #1e3a8a; border-color: #1e3a8a; color: #fff; }
+  .year-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin: 18px 0 8px;
+    padding-bottom: 5px;
+    border-bottom: 2px solid #bfdbfe;
+  }
+  .year-heading:first-child { margin-top: 4px; }
+  .tabs { display: inline-flex; background: #e2e8f0; border-radius: 8px; padding: 3px; gap: 3px; }
+  .tab {
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    color: #475569;
+  }
+  .tab.active { background: #fff; color: #1e3a8a; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1); }
+  .section-card { margin-bottom: 14px; overflow-x: auto; }
+  .section-title { font-size: 15.5px; font-weight: 700; margin: 0 0 10px; color: #1e3a8a; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .section-meta { font-size: 12px; font-weight: 500; color: var(--muted); }
+  td.day { font-weight: 700; background: #f8fafc; text-align: left; white-space: nowrap; width: 105px; color: #334155; }
+  td.empty { color: #cbd5e1; font-size: 12px; background: #fcfdff; }
+  td.filled { padding: 7px 6px; }
+  .slot-box {
+    border-radius: 7px;
+    padding: 6px 7px;
+    text-align: left;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+  }
+  .slot-title { font-weight: 700; font-size: 12.2px; line-height: 1.22; }
+  .slot-sub { font-size: 11px; margin-top: 2px; opacity: 0.9; }
+  .slot-room {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    margin-top: 3px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.72);
+  }
+  .breaks-card { margin-bottom: 18px; }
+  .timings-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .timings-bar .field { min-width: 140px; }
+  .timings-bar input { margin-bottom: 0; }
+  .break-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .break-row {
+    display: grid;
+    grid-template-columns: auto 130px 1fr 145px 105px auto;
+    gap: 8px;
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  @media (max-width: 780px) { .break-row { grid-template-columns: 1fr 1fr; } }
+  .break-row input, .break-row select { margin-bottom: 0; padding: 6px 8px; font-size: 13px; }
+  .break-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; margin: 0; }
+  .break-toggle input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--primary); }
+  .break-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .break-add-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .th-time { display: block; font-size: 10.5px; font-weight: 500; color: #64748b; margin-top: 2px; white-space: nowrap; }
+  th.th-break-short { background: #fef3c7; color: #92400e; width: 58px; min-width: 54px; padding: 6px 4px; }
+  th.th-break-lunch { background: #ffedd5; color: #9a3412; width: 64px; min-width: 58px; padding: 6px 4px; }
+  th.th-break-short .th-time { color: #a16207; font-size: 9.5px; }
+  th.th-break-lunch .th-time { color: #c2410c; font-size: 9.5px; }
+  td.break-col { padding: 8px 4px; vertical-align: middle; text-align: center; font-weight: 700; font-size: 12px; letter-spacing: 0.08em; }
+  td.break-col.short { background: #fffbeb; color: #b45309; }
+  td.break-col.lunch { background: #fff7ed; color: #c2410c; }
+  .break-vertical { writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto; white-space: nowrap; line-height: 1.3; }
+  .break-dur-tag { display: inline-block; font-size: 10px; font-weight: 700; margin-top: 6px; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,0.75); letter-spacing: 0; }
+  .empty-state { color: var(--muted); font-size: 14px; padding: 14px 4px; text-align: center; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; margin-top: 8px; }
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    width: 100%;
+    max-width: 460px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 16px; color: #1e3a8a; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .print-only-header { display: none; }
+  @page { size: landscape; margin: 10mm; }
+  @media print {
+    html, body { background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; width: 100%; }
+    header, .setup-grid, .breaks-card, #facultyRulesCard, .subjects-card, .stats-strip, .toolbar, .year-filters, details, .banner, .warnings-box, .modal-backdrop, .drag-hint { display: none !important; }
+    .print-only-header { display: block !important; margin-bottom: 10px; border-bottom: 2px solid #1e3a8a; padding-bottom: 4px; }
+    .print-only-header h2 { margin: 0; font-size: 16px; color: #1e3a8a; }
+    .print-only-header p { margin: 2px 0 0; font-size: 11px; color: #475569; }
+    .container { max-width: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; }
+    .section-card { overflow: visible !important; box-shadow: none !important; border: 1px solid #94a3b8 !important; break-inside: avoid; page-break-inside: avoid; margin-bottom: 14px; padding: 10px 12px !important; }
+    .year-heading { break-after: avoid; page-break-after: avoid; margin-top: 10px; }
+    table { min-width: 0 !important; width: 100% !important; font-size: 10px !important; table-layout: fixed; }
+    th, td { padding: 4px 4px !important; word-wrap: break-word; }
+    td.day { width: 74px !important; }
+    .slot-box { padding: 4px 5px !important; }
+    .slot-title { font-size: 9.5px !important; }
+    .slot-sub { font-size: 8.5px !important; }
+    .slot-room { font-size: 8px !important; }
+    .th-time { font-size: 8px !important; }
+    .break-vertical { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px !important; }
+    .break-dur-tag { font-size: 8px !important; }
+    th.th-break-short, th.th-break-lunch { width: 42px !important; min-width: 38px !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>
+      Automated Time Table Generator
+      <span id="summaryPill" class="pill">5 days &times; 6 periods &bull; 3 rooms</span>
+      <span class="pill pill-offline">Offline &bull; No Server</span>
+      <span id="savedPill" class="pill pill-saved" style="display:none;">Saved</span>
+    </h1>
+    <div class="sub">Runs directly in your browser (no port 8080 / no server) &bull; Auto-saves locally &bull; Lab/double periods never split across breaks.</div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-light" onclick="loadSample()">Load Multi-Year Sample</button>
+    <button class="btn-white" onclick="regenerateNow()">Regenerate</button>
+    <button class="btn-light" onclick="exportCsv()">Export CSV</button>
+    <button class="btn-light" onclick="exportBackup()">Backup JSON</button>
+    <button class="btn-light" onclick="document.getElementById('importFile').click()">Import JSON</button>
+    <input id="importFile" type="file" accept=".json" style="display:none;" onchange="importBackup(event)" />
+    <button class="btn-light" onclick="exportPdf()">Download PDF</button>
+    <button class="btn-light" onclick="printTimetable()">Print</button>
+    <button class="btn-light" onclick="resetAll()">Reset All</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="print-only-header" id="printHeader">
+    <h2>Automated Time Table Generator</h2>
+    <p id="printSub"></p>
+  </div>
+  <div id="banner" class="banner"></div>
+  <div id="warningsBox" class="warnings-box"></div>
+  <div id="statsStrip" class="stats-strip"></div>
+
+  <div class="setup-grid">
+    <form class="card" onsubmit="applySettings(event)">
+      <h2>
+        <span>1. Schedule &amp; Classrooms</span>
+        <span class="badge-auto">Click room to toggle Lab</span>
+      </h2>
+      <div class="row-2">
+        <div>
+          <label for="days">Working days</label>
+          <input id="days" name="days" type="number" min="1" max="6" value="5" required />
+        </div>
+        <div>
+          <label for="periods">Periods / day</label>
+          <input id="periods" name="periods" type="number" min="1" max="8" value="6" required />
+        </div>
+      </div>
+      <div class="row-2">
+        <div>
+          <label for="roomCount"># Classrooms</label>
+          <input id="roomCount" name="roomCount" type="number" min="0" max="30" value="2" required />
+        </div>
+        <div>
+          <label for="labCount"># Lab Rooms</label>
+          <input id="labCount" name="labCount" type="number" min="0" max="20" value="1" required />
+        </div>
+      </div>
+      <label for="customRooms">Custom room names <span class="hint">(optional, comma-separated &mdash; overrides counts)</span></label>
+      <input id="customRooms" name="customRooms" type="text" placeholder="e.g. R101, R102, Lab 1" />
+      <button class="btn-outline btn-full" type="submit">Apply Settings &amp; Regenerate</button>
+      <div class="chips" id="roomChips"></div>
+      <div class="hint" style="margin-top:6px;">Tip: Click any room chip above to switch it between <strong>Classroom</strong> and <strong>Lab</strong>.</div>
+    </form>
+
+    <form id="subjectForm" class="card" onsubmit="addSubject(event)">
+      <h2>
+        <span>2. Add Subject &amp; Faculty</span>
+        <span class="badge-auto">Auto-generates on add</span>
+      </h2>
+      <div class="row-2">
+        <div>
+          <label for="subYear">Year / Class</label>
+          <select id="subYear" name="year" onchange="toggleCustomYear()">
+            <option value="1st Year">1st Year</option>
+            <option value="2nd Year">2nd Year</option>
+            <option value="3rd Year">3rd Year</option>
+            <option value="4th Year">4th Year</option>
+            <option value="">General (no year)</option>
+            <option value="__custom__">Custom...</option>
+          </select>
+        </div>
+        <div>
+          <label for="subSections">Section(s) <span class="hint">(e.g. A, B)</span></label>
+          <input id="subSections" name="sections" type="text" value="A" placeholder="A, B" />
+        </div>
+      </div>
+      <div id="customYearWrap" style="display:none;">
+        <label for="customYear">Custom Year / Class name</label>
+        <input id="customYear" name="customYear" type="text" placeholder="e.g. MBA Sem 1, 11th Grade, B.Sc 1st Year" />
+      </div>
+      <div class="row-2">
+        <div>
+          <label for="subName">Subject name *</label>
+          <input id="subName" name="name" type="text" placeholder="e.g. DSA Lab" required />
+        </div>
+        <div>
+          <label for="subFac">Faculty name *</label>
+          <input id="subFac" name="faculty" type="text" placeholder="e.g. Prof. Anita" required />
+        </div>
+      </div>
+      <div class="row-3">
+        <div>
+          <label for="subBlock">Period type</label>
+          <select id="subBlock" name="blockSize">
+            <option value="1">Lecture (1 period)</option>
+            <option value="2">Lab / Double (2 consec.)</option>
+            <option value="3">Triple Lab (3 consec.)</option>
+          </select>
+        </div>
+        <div>
+          <label for="subPeriods">Periods / week</label>
+          <input id="subPeriods" name="periods" type="number" min="1" max="48" value="4" required />
+        </div>
+        <div>
+          <label for="subCode">Code <span class="hint">(auto)</span></label>
+          <input id="subCode" name="code" type="text" placeholder="Auto" />
+        </div>
+      </div>
+      <label for="subDept">Department <span class="hint">(optional &mdash; defaults to General)</span></label>
+      <input id="subDept" name="department" type="text" placeholder="e.g. CSE, Maths, Physics" />
+      <button class="btn-primary btn-full" type="submit">+ Add Subject &amp; Auto-Generate Timetable</button>
+    </form>
+  </div>
+
+  <div class="card breaks-card">
+    <h2>
+      <span>3. Lunch &amp; Short Breaks + Timings</span>
+      <span class="badge-auto">Labs never cross breaks</span>
+    </h2>
+    <div class="timings-bar">
+      <div class="field">
+        <label for="startTime">Start time</label>
+        <input id="startTime" type="time" value="09:00" oninput="updateEndTimePreview()" />
+      </div>
+      <div class="field">
+        <label for="periodMinutes">Period length (min)</label>
+        <input id="periodMinutes" type="number" min="15" max="180" value="50" oninput="updateEndTimePreview()" />
+      </div>
+      <div style="font-size:12.5px; color:var(--muted); padding-bottom:6px;" id="endTimePreview"></div>
+    </div>
+    <div id="breakList" class="break-list"></div>
+    <div class="break-actions">
+      <div class="break-add-btns">
+        <button type="button" class="btn-outline" onclick="addBreakRow('short')">+ Add Short Break</button>
+        <button type="button" class="btn-outline" onclick="addBreakRow('lunch')">+ Add Lunch Break</button>
+      </div>
+      <button type="button" class="btn-primary" onclick="saveBreaks()">Apply Breaks &amp; Timings</button>
+    </div>
+  </div>
+
+  <div class="card breaks-card" id="facultyRulesCard">
+    <h2>
+      <span>4. Faculty Availability &amp; Fatigue Limits</span>
+      <span class="badge-auto">Auto-regenerates</span>
+    </h2>
+    <div class="fac-panel-grid">
+      <div>
+        <label for="maxConsec">Max consecutive periods / day (per teacher)</label>
+        <select id="maxConsec" onchange="updateMaxConsecutive()">
+          <option value="0">No limit</option>
+          <option value="2">2 periods in a row</option>
+          <option value="3" selected>3 periods in a row</option>
+          <option value="4">4 periods in a row</option>
+          <option value="5">5 periods in a row</option>
+        </select>
+        <label for="facSelect">Select faculty to block unavailable slots</label>
+        <select id="facSelect" onchange="renderUnavailGrid()"></select>
+        <button type="button" class="btn-outline btn-full" style="margin-top:4px;" onclick="clearFacultyBlocks()">Clear Blocked Slots for Teacher</button>
+        <div class="hint" style="margin-top:8px;">Click any slot in the grid to mark a teacher <strong>OFF</strong> (ideal for visiting faculty). Click a day name to block/unblock the whole day.</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <div id="unavailGridWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card subjects-card" id="subjectsCard" style="display:none;">
+    <h2>
+      <span>Added Subjects &amp; Faculty</span>
+      <span id="subjectCountPill" class="badge-auto">0 subjects</span>
+    </h2>
+    <table class="subjects-table">
+      <thead>
+        <tr>
+          <th>Year / Class</th>
+          <th class="num">Section</th>
+          <th>Code</th>
+          <th>Subject</th>
+          <th>Type</th>
+          <th>Faculty</th>
+          <th>Department</th>
+          <th class="num">Periods/Wk</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="subjectsTbody"></tbody>
+    </table>
+  </div>
+
+  <div class="toolbar">
+    <div>
+      <div style="font-size:17px; font-weight:700; color:#182230;">Generated Timetable</div>
+      <div class="drag-hint" id="dragHint">Drag any class card onto a <strong>green</strong> slot to move or swap &mdash; <strong>red</strong> slots show clashes automatically.</div>
+    </div>
+    <div class="toolbar-right">
+      <button id="undoBtn" type="button" class="btn-undo" style="display:none;" onclick="undoLastMove()">&#8630; Undo Move</button>
+      <div class="tabs">
+        <button id="tabSection" class="tab active" onclick="setView('section')">By Year &amp; Section</button>
+        <button id="tabFaculty" class="tab" onclick="setView('faculty')">By Faculty</button>
+        <button id="tabRoom" class="tab" onclick="setView('room')">By Room</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="yearFilters" class="year-filters" style="display:none;"></div>
+  <div id="tablesArea"></div>
+
+  <details>
+    <summary>Optional: Manually assign or test a conflict check</summary>
+    <form class="card" style="margin-top:8px;" onsubmit="assignManually(event)">
+      <div class="row-3">
+        <div>
+          <label for="asgYear">Year / Class <span class="hint">(opt.)</span></label>
+          <input id="asgYear" name="year" type="text" placeholder="e.g. 1st Year" />
+        </div>
+        <div>
+          <label for="asgSec">Section</label>
+          <input id="asgSec" name="section" type="text" placeholder="e.g. A" required />
+        </div>
+        <div>
+          <label for="asgCode">Subject code</label>
+          <input id="asgCode" name="code" type="text" placeholder="e.g. OOP" required />
+        </div>
+      </div>
+      <div class="row-3">
+        <div>
+          <label for="asgDay">Day (1=Monday)</label>
+          <input id="asgDay" name="day" type="number" min="1" max="6" value="1" required />
+        </div>
+        <div>
+          <label for="asgPer">Period</label>
+          <input id="asgPer" name="period" type="number" min="1" max="8" value="1" required />
+        </div>
+        <div>
+          <label for="asgRoom">Classroom</label>
+          <input id="asgRoom" name="room" type="text" placeholder="e.g. R101" required />
+        </div>
+      </div>
+      <button class="btn-outline" type="submit">Assign Manually (Checks Conflicts)</button>
+    </form>
+  </details>
+
+  <details>
+    <summary>Show raw console output</summary>
+    <pre id="rawOutput">No timetable yet.</pre>
+  </details>
+</div>
+
+<div id="editModal" class="modal-backdrop">
+  <form class="modal" onsubmit="saveEditSubject(event)">
+    <h3 id="editModalTitle">Edit Subject</h3>
+    <input type="hidden" id="edOrigCode" name="origCode" />
+    <input type="hidden" id="edOrigYear" name="origYear" />
+    <input type="hidden" id="edOrigSection" name="origSection" />
+    <label for="edName">Subject name</label>
+    <input id="edName" name="name" type="text" required />
+    <div class="row-2">
+      <div>
+        <label for="edFaculty">Faculty name</label>
+        <input id="edFaculty" name="faculty" type="text" required />
+      </div>
+      <div>
+        <label for="edDept">Department</label>
+        <input id="edDept" name="department" type="text" />
+      </div>
+    </div>
+    <div class="row-2">
+      <div>
+        <label for="edPeriods">Periods / week</label>
+        <input id="edPeriods" name="periods" type="number" min="1" max="48" required />
+      </div>
+      <div>
+        <label for="edBlock">Period type</label>
+        <select id="edBlock" name="blockSize">
+          <option value="1">Lecture (1 period)</option>
+          <option value="2">Lab / Double (2 consec.)</option>
+          <option value="3">Triple Lab (3 consec.)</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn-outline" onclick="closeEditModal()">Cancel</button>
+      <button type="submit" class="btn-primary">Save &amp; Regenerate</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const STORAGE_KEY = 'timetable_app_offline_v1';
+const PALETTE = [
+  ['#dbeafe', '#1e40af'],
+  ['#dcfce7', '#166534'],
+  ['#fef3c7', '#92400e'],
+  ['#f3e8ff', '#6b21a8'],
+  ['#ffe4e6', '#9f1239'],
+  ['#cffafe', '#155e75'],
+  ['#e0e7ff', '#3730a3'],
+  ['#ffedd5', '#9a3412']
+];
+
+const INITIAL_SAVED_STATE = {
+  days: 5,
+  periods: 6,
+  startTime: '09:00',
+  periodMinutes: 50,
+  rooms: ['R101', 'R102', 'L1'],
+  roomTypes: { 'R101': 'classroom', 'R102': 'classroom', 'L1': 'lab' },
+  maxConsecutive: 3,
+  facultyUnavailable: {},
+  breaks: [
+    { label: 'Short Break', type: 'short', afterPeriod: 2, durationMinutes: 15, enabled: true },
+    { label: 'Lunch Break', type: 'lunch', afterPeriod: 4, durationMinutes: 45, enabled: true }
+  ],
+  subjects: [
+    { code: 'CP', name: 'Programming in C', year: '1st Year', section: 'A', faculty: 'Prof. Anita', department: 'CSE', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'CPL', name: 'C Programming Lab', year: '1st Year', section: 'A', faculty: 'Prof. Suresh', department: 'Physics', periodsPerWeek: 2, blockSize: 2 },
+    { code: 'MAT', name: 'Engineering Maths', year: '1st Year', section: 'A', faculty: 'Prof. Meena', department: 'Maths', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'OOP', name: 'OOPs with Java', year: '2nd Year', section: 'A', faculty: 'Prof. Anita', department: 'CSE', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'DSA', name: 'Data Structures', year: '2nd Year', section: 'A', faculty: 'Prof. Ravi', department: 'CSE', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'DSAL', name: 'DSA Lab', year: '2nd Year', section: 'A', faculty: 'Prof. Ravi', department: 'CSE', periodsPerWeek: 2, blockSize: 2 },
+    { code: 'DM', name: 'Discrete Maths', year: '2nd Year', section: 'A', faculty: 'Prof. Meena', department: 'Maths', periodsPerWeek: 3, blockSize: 1 },
+    { code: 'CP', name: 'Programming in C', year: '1st Year', section: 'B', faculty: 'Prof. Anita', department: 'CSE', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'CPL', name: 'C Programming Lab', year: '1st Year', section: 'B', faculty: 'Prof. Suresh', department: 'Physics', periodsPerWeek: 2, blockSize: 2 },
+    { code: 'MAT', name: 'Engineering Maths', year: '1st Year', section: 'B', faculty: 'Prof. Meena', department: 'Maths', periodsPerWeek: 3, blockSize: 1 },
+    { code: 'OOP', name: 'OOPs with Java', year: '2nd Year', section: 'B', faculty: 'Prof. Anita', department: 'CSE', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'DSA', name: 'Data Structures', year: '2nd Year', section: 'B', faculty: 'Prof. Ravi', department: 'CSE', periodsPerWeek: 4, blockSize: 1 },
+    { code: 'DSAL', name: 'DSA Lab', year: '2nd Year', section: 'B', faculty: 'Prof. Ravi', department: 'CSE', periodsPerWeek: 2, blockSize: 2 },
+    { code: 'DM', name: 'Discrete Maths', year: '2nd Year', section: 'B', faculty: 'Prof. Meena', department: 'Maths', periodsPerWeek: 3, blockSize: 1 }
+  ]
+};
+
+let store = null;
+let entries = [];
+let warnings = [];
+let savedAt = '';
+let viewMode = 'section';
+let selectedYear = '__ALL__';
+let breakDraft = [];
+let undoStack = [];
+let dragPayload = null;
+const colorMap = new Map();
+
+function ensureStoreDefaults(obj) {
+  if (!obj.roomTypes || typeof obj.roomTypes !== 'object') obj.roomTypes = {};
+  if (!obj.facultyUnavailable || typeof obj.facultyUnavailable !== 'object') obj.facultyUnavailable = {};
+  if (typeof obj.maxConsecutive !== 'number' || Number.isNaN(obj.maxConsecutive)) obj.maxConsecutive = 3;
+  for (const r of obj.rooms || []) {
+    if (!obj.roomTypes[r]) {
+      obj.roomTypes[r] = /^l(ab)?[\s_-]*\d*$/i.test(r) || /\blab\b/i.test(r) ? 'lab' : 'classroom';
+    }
+  }
+  return obj;
+}
+
+function getRoomType(room) {
+  if (store && store.roomTypes && store.roomTypes[room]) return store.roomTypes[room];
+  return /\blab\b|^l\d+$/i.test(room || '') ? 'lab' : 'classroom';
+}
+
+function hasLabRooms() {
+  return store.rooms.some(r => getRoomType(r) === 'lab');
+}
+
+function getOrderedRoomsFor(s) {
+  const labs = store.rooms.filter(r => getRoomType(r) === 'lab');
+  const cls = store.rooms.filter(r => getRoomType(r) !== 'lab');
+  if ((s.blockSize || 1) > 1) {
+    // Strictly prefer lab rooms when at least one lab exists
+    return labs.length > 0 ? labs : cls;
+  }
+  // Regular lectures prefer classrooms first so labs stay free for lab sessions
+  return [...cls, ...labs];
+}
+
+function isFacultyUnavailable(facultyName, day, period) {
+  if (!store || !store.facultyUnavailable) return false;
+  const arr = store.facultyUnavailable[(facultyName || '').toLowerCase()];
+  if (!Array.isArray(arr)) return false;
+  return arr.includes(day + '-' + period);
+}
+
+function getFacultyBlockedCount(facultyName) {
+  const arr = store.facultyUnavailable[(facultyName || '').toLowerCase()];
+  return Array.isArray(arr) ? arr.length : 0;
+}
+
+function exceedsMaxConsecutive(list, facultyName, day, extraPeriods, blockLen) {
+  const limit = store.maxConsecutive || 0;
+  if (limit <= 0) return false;
+  const effectiveLimit = Math.max(limit, blockLen || 1);
+  const occupied = new Set();
+  const facLower = (facultyName || '').toLowerCase();
+  for (const e of list) {
+    if (e.day === day && e.faculty.toLowerCase() === facLower) occupied.add(e.period);
+  }
+  for (const p of extraPeriods) occupied.add(p);
+  if (occupied.size === 0) return false;
+  const sorted = Array.from(occupied).sort((a, b) => a - b);
+  let run = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    // Breaks reset consecutive fatigue streak
+    if (sorted[i] === sorted[i - 1] + 1 && !hasBreakAfterPeriod(sorted[i])) {
+      run++;
+      if (run > effectiveLimit) return true;
+    } else {
+      run = 1;
+    }
+  }
+  return run > effectiveLimit;
+}
+
+function classLabelOf(year, section) {
+  const sec = (section || '').trim().toUpperCase();
+  const yr = (year || '').trim();
+  return yr ? (yr + ' - ' + sec) : sec;
+}
+
+function defaultBreaks() {
+  return [
+    { label: 'Short Break', type: 'short', afterPeriod: 2, durationMinutes: 15, enabled: true },
+    { label: 'Lunch Break', type: 'lunch', afterPeriod: 4, durationMinutes: 45, enabled: true }
+  ];
+}
+
+function autoCode(subjectName) {
+  const words = (subjectName || '').trim().toUpperCase().split(/[^A-Z0-9]+/)
+    .filter(w => w && w !== 'IN' && w !== 'OF' && w !== 'AND');
+  if (words.length === 0) return 'SUB';
+  if (words.length === 1) return words[0].length <= 4 ? words[0] : words[0].slice(0, 3);
+  return words.map(w => w[0]).join('').slice(0, 4);
+}
+
+function seededRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function hasBreakAfterPeriod(period1Based) {
+  return store.breaks.some(b => b.enabled && b.afterPeriod === period1Based);
+}
+
+function hasAnyContiguousWindow(blockLen) {
+  for (let p = 0; p + blockLen <= store.periods; p++) {
+    let ok = true;
+    for (let off = 1; off < blockLen; off++) {
+      if (hasBreakAfterPeriod(p + off)) { ok = false; break; }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function findConflict(list, s, day, period, room) {
+  if (isFacultyUnavailable(s.faculty, day, period)) {
+    return s.faculty + ' is marked unavailable';
+  }
+  const label = classLabelOf(s.year, s.section).toLowerCase();
+  const fac = s.faculty.toLowerCase();
+  const rm = room.toLowerCase();
+  for (const e of list) {
+    if (e.day !== day || e.period !== period) continue;
+    if (e.classLabel.toLowerCase() === label) return classLabelOf(s.year, s.section) + ' already has a class';
+    if (e.faculty.toLowerCase() === fac) return s.faculty + ' is already teaching';
+    if (e.room.toLowerCase() === rm) return 'Room ' + room + ' is already occupied';
+  }
+  return null;
+}
+
+function canPlaceBlock(list, s, day, startPeriod, blockLen, room) {
+  if (startPeriod + blockLen > store.periods) return false;
+  const targetPeriods = [];
+  for (let off = 0; off < blockLen; off++) {
+    if (off > 0 && hasBreakAfterPeriod(startPeriod + off)) return false;
+    if (findConflict(list, s, day, startPeriod + off, room) !== null) return false;
+    targetPeriods.push(startPeriod + off);
+  }
+  if (exceedsMaxConsecutive(list, s.faculty, day, targetPeriods, blockLen)) return false;
+  return true;
+}
+
+function subjectKey(s) {
+  return (s.code + '||' + s.year + '||' + s.section).toLowerCase();
+}
+
+function trySchedule(order, randomize, rng) {
+  const target = [];
+  const counts = new Map();
+  const taughtDays = new Map();
+  const list = order.slice();
+
+  if (randomize) {
+    const labs = list.filter(s => s.blockSize > 1);
+    const singles = list.filter(s => s.blockSize <= 1);
+    for (const arr of [labs, singles]) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+    }
+    list.length = 0;
+    list.push(...labs, ...singles);
+  }
+
+  for (let idx = 0; idx < list.length; idx++) {
+    const s = list[idx];
+    const key = subjectKey(s);
+    counts.set(key, 0);
+    taughtDays.set(key, new Set());
+    const dayOrder = [];
+    for (let d = 0; d < store.days; d++) dayOrder.push((d + idx) % store.days);
+    if (randomize) {
+      for (let d = dayOrder.length - 1; d > 0; d--) {
+        const j = Math.floor(rng() * (d + 1));
+        const tmp = dayOrder[d]; dayOrder[d] = dayOrder[j]; dayOrder[j] = tmp;
+      }
+    }
+
+    for (let pass = 1; pass <= 2; pass++) {
+      let remaining = s.periodsPerWeek - counts.get(key);
+      while (remaining > 0) {
+        const blockLen = Math.min(s.blockSize || 1, remaining);
+        let placed = false;
+        for (const d of dayOrder) {
+          if (pass === 1 && taughtDays.get(key).has(d)) continue;
+          const roomOrder = getOrderedRoomsFor(s);
+          for (let p = 0; p + blockLen <= store.periods; p++) {
+            for (const room of roomOrder) {
+              if (canPlaceBlock(target, s, d, p, blockLen, room)) {
+                for (let off = 0; off < blockLen; off++) {
+                  target.push({
+                    day: d,
+                    period: p + off,
+                    room,
+                    code: s.code,
+                    name: s.name,
+                    year: s.year,
+                    section: s.section.toUpperCase(),
+                    classLabel: classLabelOf(s.year, s.section),
+                    faculty: s.faculty,
+                    department: s.department,
+                    blockSize: s.blockSize || 1,
+                    _key: key
+                  });
+                }
+                counts.set(key, counts.get(key) + blockLen);
+                taughtDays.get(key).add(d);
+                placed = true;
+                break;
+              }
+            }
+            if (placed) break;
+          }
+          if (placed) break;
+        }
+        if (!placed) break;
+        remaining = s.periodsPerWeek - counts.get(key);
+      }
+      if (counts.get(key) >= s.periodsPerWeek) break;
+    }
+  }
+
+  let missing = 0;
+  for (const s of order) {
+    missing += Math.max(0, s.periodsPerWeek - (counts.get(subjectKey(s)) || 0));
+  }
+  return { target, counts, missing };
+}
+
+function generateTimetable() {
+  warnings = [];
+  if (store.subjects.length === 0 || store.rooms.length === 0) {
+    entries = [];
+    return;
+  }
+
+  const facultyLoad = new Map();
+  for (const s of store.subjects) {
+    const fk = s.faculty.toLowerCase();
+    facultyLoad.set(fk, (facultyLoad.get(fk) || 0) + s.periodsPerWeek);
+  }
+
+  const ordered = store.subjects.slice().sort((a, b) => {
+    let cmp = (b.blockSize || 1) - (a.blockSize || 1);
+    if (cmp !== 0) return cmp;
+    cmp = (facultyLoad.get(b.faculty.toLowerCase()) || 0) - (facultyLoad.get(a.faculty.toLowerCase()) || 0);
+    if (cmp !== 0) return cmp;
+    cmp = b.periodsPerWeek - a.periodsPerWeek;
+    if (cmp !== 0) return cmp;
+    cmp = classLabelOf(a.year, a.section).localeCompare(classLabelOf(b.year, b.section), undefined, { sensitivity: 'base' });
+    if (cmp !== 0) return cmp;
+    return a.code.localeCompare(b.code, undefined, { sensitivity: 'base' });
+  });
+
+  let best = trySchedule(ordered, false, null);
+  if (best.missing > 0) {
+    const rng = seededRng(42);
+    for (let attempt = 0; attempt < 60 && best.missing > 0; attempt++) {
+      const cand = trySchedule(ordered, true, rng);
+      if (cand.missing < best.missing) best = cand;
+    }
+  }
+
+  entries = best.target;
+  const totalSlots = store.days * store.periods;
+  for (const s of store.subjects) {
+    const placed = best.counts.get(subjectKey(s)) || 0;
+    const miss = s.periodsPerWeek - placed;
+    if (miss > 0) {
+      let hint = '';
+      const fTotal = facultyLoad.get(s.faculty.toLowerCase()) || 0;
+      const fAvail = totalSlots - getFacultyBlockedCount(s.faculty);
+      if ((s.blockSize || 1) > 1 && !hasAnyContiguousWindow(s.blockSize)) {
+        hint = ' — no ' + s.blockSize + ' consecutive periods fit without crossing a break';
+      } else if (fTotal > fAvail) {
+        hint = ' — ' + s.faculty + ' needs ' + fTotal + ' slots but only ' + fAvail + ' available (unblock slots or reduce load)';
+      } else if ((s.blockSize || 1) > 1 && hasLabRooms()) {
+        hint = ' — try adding another Lab room or adjusting breaks';
+      }
+      warnings.push('Could not place ' + miss + ' period(s) of ' + s.code + ' (' + s.name + ') for ' + classLabelOf(s.year, s.section) + ' [' + s.faculty + ']' + hint);
+    }
+  }
+}
+
+function saveStore() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    const now = new Date();
+    savedAt = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+  } catch (err) {
+    savedAt = 'session only';
+  }
+}
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.subjects) && Array.isArray(parsed.rooms)) {
+        savedAt = 'restored';
+        return ensureStoreDefaults(parsed);
+      }
+    }
+  } catch (err) {}
+  return ensureStoreDefaults(JSON.parse(JSON.stringify(INITIAL_SAVED_STATE)));
+}
+
+function getClasses() {
+  const seen = new Set();
+  const list = [];
+  const sorted = store.subjects.slice().sort((a, b) => {
+    const yc = (a.year || '').localeCompare(b.year || '', undefined, { sensitivity: 'base' });
+    if (yc !== 0) return yc;
+    return a.section.localeCompare(b.section, undefined, { sensitivity: 'base' });
+  });
+  for (const s of sorted) {
+    const label = classLabelOf(s.year, s.section);
+    if (seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    list.push({ label, year: s.year || '', section: s.section.toUpperCase() });
+  }
+  return list;
+}
+
+function getYears() {
+  const list = [];
+  for (const s of store.subjects) {
+    const y = (s.year || '').trim();
+    if (y && !list.some(x => x.toLowerCase() === y.toLowerCase())) list.push(y);
+  }
+  return list.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
+
+function getFaculties() {
+  const map = new Map();
+  for (const s of store.subjects) {
+    const k = s.faculty.toLowerCase();
+    if (!map.has(k)) map.set(k, { name: s.faculty, department: s.department || 'General' });
+  }
+  return Array.from(map.values());
+}
+
+function buildRawOutput() {
+  if (entries.length === 0) return 'No timetable yet. Add subjects or click Load Multi-Year Sample.';
+  const pad = (str, len) => String(str).padEnd(len, ' ');
+  const lines = [];
+  for (const c of getClasses()) {
+    lines.push('\n================ TIMETABLE: SECTION ' + c.label + ' ================');
+    let hdr = pad('Day', 11);
+    for (let p = 1; p <= store.periods; p++) hdr += '| ' + pad('Period ' + p, 13);
+    lines.push(hdr);
+    for (let d = 0; d < store.days; d++) {
+      let row = pad(DAY_NAMES[d], 11);
+      for (let p = 0; p < store.periods; p++) {
+        const e = entries.find(x => x.classLabel.toLowerCase() === c.label.toLowerCase() && x.day === d && x.period === p);
+        row += '| ' + pad(e ? (e.code + ' (' + e.room + ')') : '---', 13);
+      }
+      lines.push(row);
+    }
+  }
+  lines.push('\nSubject details:');
+  for (const s of store.subjects) {
+    lines.push('  ' + s.code + ' [' + classLabelOf(s.year, s.section) + '] ' + s.name + ' - ' + s.faculty + ' (' + (s.department || 'General') + ')' + ((s.blockSize || 1) > 1 ? ' [Lab x' + s.blockSize + ']' : ''));
+  }
+  return lines.join('\n').trim();
+}
+
+function toMinutes(hhmm) {
+  const parts = (hhmm || '09:00').split(':');
+  return (parseInt(parts[0], 10) || 9) * 60 + (parseInt(parts[1], 10) || 0);
+}
+
+function formatClock(totalMin) {
+  const wrapped = ((totalMin % 1440) + 1440) % 1440;
+  return String(Math.floor(wrapped / 60)).padStart(2, '0') + ':' + String(wrapped % 60).padStart(2, '0');
+}
+
+function buildColumns(cfg) {
+  const cols = [];
+  let cursor = toMinutes(cfg.startTime || '09:00');
+  const pMin = cfg.periodMinutes || 50;
+  const activeBreaks = (cfg.breaks || []).filter(b => b.enabled && b.afterPeriod >= 1 && b.afterPeriod < cfg.periods);
+  for (let p = 1; p <= cfg.periods; p++) {
+    const start = cursor;
+    cursor += pMin;
+    cols.push({ kind: 'period', periodIndex: p - 1, label: 'Period ' + p, timeRange: formatClock(start) + '\u2013' + formatClock(cursor) });
+    for (const b of activeBreaks.filter(x => x.afterPeriod === p)) {
+      const bStart = cursor;
+      cursor += b.durationMinutes;
+      cols.push({ kind: 'break', type: b.type, label: b.label, durationMinutes: b.durationMinutes, timeRange: formatClock(bStart) + '\u2013' + formatClock(cursor) });
+    }
+  }
+  return { cols, endTime: formatClock(cursor) };
+}
+
+function renderBreakEditor() {
+  document.getElementById('startTime').value = store.startTime || '09:00';
+  document.getElementById('periodMinutes').value = store.periodMinutes || 50;
+  breakDraft = (store.breaks || []).map(b => ({ ...b }));
+  redrawBreakRows(store.periods);
+  updateEndTimePreview();
+}
+
+function updateEndTimePreview() {
+  const preview = buildColumns({
+    periods: store.periods,
+    startTime: document.getElementById('startTime').value || '09:00',
+    periodMinutes: parseInt(document.getElementById('periodMinutes').value, 10) || 50,
+    breaks: breakDraft
+  });
+  document.getElementById('endTimePreview').textContent = 'Day ends around ' + preview.endTime;
+}
+
+function redrawBreakRows(maxPeriods) {
+  const container = document.getElementById('breakList');
+  container.innerHTML = '';
+  const maxAfter = Math.max(1, maxPeriods - 1);
+  if (breakDraft.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size:13px; color:#64748b; padding:6px 2px;';
+    empty.textContent = 'No breaks configured. Click "+ Add Short Break" or "+ Add Lunch Break" above.';
+    container.appendChild(empty);
+    return;
+  }
+  breakDraft.forEach((b, idx) => {
+    const row = document.createElement('div');
+    row.className = 'break-row';
+
+    const toggleWrap = document.createElement('label');
+    toggleWrap.className = 'break-toggle';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = !!b.enabled;
+    cb.onchange = () => { breakDraft[idx].enabled = cb.checked; updateEndTimePreview(); };
+    const toggleTxt = document.createElement('span'); toggleTxt.textContent = 'On';
+    toggleWrap.appendChild(cb); toggleWrap.appendChild(toggleTxt); row.appendChild(toggleWrap);
+
+    const typeSel = document.createElement('select');
+    [['short', 'Short Break'], ['lunch', 'Lunch Break']].forEach(([val, txt]) => {
+      const opt = document.createElement('option'); opt.value = val; opt.textContent = txt;
+      if (b.type === val) opt.selected = true;
+      typeSel.appendChild(opt);
+    });
+    typeSel.onchange = () => {
+      breakDraft[idx].type = typeSel.value;
+      if (typeSel.value === 'lunch' && labelIn.value === 'Short Break') { labelIn.value = 'Lunch Break'; breakDraft[idx].label = 'Lunch Break'; }
+      else if (typeSel.value === 'short' && labelIn.value === 'Lunch Break') { labelIn.value = 'Short Break'; breakDraft[idx].label = 'Short Break'; }
+    };
+    row.appendChild(typeSel);
+
+    const labelIn = document.createElement('input');
+    labelIn.type = 'text'; labelIn.value = b.label; labelIn.placeholder = 'Break name';
+    labelIn.oninput = () => { breakDraft[idx].label = labelIn.value; };
+    row.appendChild(labelIn);
+
+    const afterSel = document.createElement('select');
+    for (let p = 1; p <= maxAfter; p++) {
+      const opt = document.createElement('option'); opt.value = String(p); opt.textContent = 'After Period ' + p;
+      if (b.afterPeriod === p) opt.selected = true;
+      afterSel.appendChild(opt);
+    }
+    if (b.afterPeriod > maxAfter) {
+      const opt = document.createElement('option'); opt.value = String(b.afterPeriod);
+      opt.textContent = 'After Period ' + b.afterPeriod + ' (hidden)'; opt.selected = true;
+      afterSel.appendChild(opt);
+    }
+    afterSel.onchange = () => { breakDraft[idx].afterPeriod = parseInt(afterSel.value, 10) || 1; updateEndTimePreview(); };
+    row.appendChild(afterSel);
+
+    const durIn = document.createElement('input');
+    durIn.type = 'number'; durIn.min = '5'; durIn.max = '180'; durIn.value = String(b.durationMinutes);
+    durIn.oninput = () => { breakDraft[idx].durationMinutes = parseInt(durIn.value, 10) || 15; updateEndTimePreview(); };
+    row.appendChild(durIn);
+
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button'; rmBtn.className = 'btn-danger-sm'; rmBtn.textContent = 'Remove';
+    rmBtn.onclick = () => { breakDraft.splice(idx, 1); redrawBreakRows(store.periods); updateEndTimePreview(); };
+    row.appendChild(rmBtn);
+    container.appendChild(row);
+  });
+}
+
+function addBreakRow(type) {
+  const maxAfter = Math.max(1, store.periods - 1);
+  breakDraft.push({
+    label: type === 'lunch' ? 'Lunch Break' : 'Short Break',
+    type,
+    afterPeriod: type === 'lunch' ? Math.min(4, maxAfter) : Math.min(2, maxAfter),
+    durationMinutes: type === 'lunch' ? 45 : 15,
+    enabled: true
+  });
+  redrawBreakRows(store.periods);
+  updateEndTimePreview();
+}
+
+function saveBreaks() {
+  const startTime = document.getElementById('startTime').value || '09:00';
+  const periodMin = parseInt(document.getElementById('periodMinutes').value, 10) || 50;
+  if (periodMin < 15 || periodMin > 180) { showBanner('err', 'Period length must be from 15 to 180 minutes.'); return; }
+  for (const b of breakDraft) {
+    if (b.durationMinutes < 5 || b.durationMinutes > 180) { showBanner('err', 'Each break duration must be from 5 to 180 minutes.'); return; }
+  }
+  store.startTime = startTime;
+  store.periodMinutes = periodMin;
+  store.breaks = breakDraft.map(b => ({
+    label: (b.label || '').trim() || (b.type === 'lunch' ? 'Lunch Break' : 'Short Break'),
+    type: b.type === 'lunch' ? 'lunch' : 'short',
+    afterPeriod: Math.max(1, parseInt(b.afterPeriod, 10) || 1),
+    durationMinutes: Math.max(5, Math.min(180, parseInt(b.durationMinutes, 10) || 15)),
+    enabled: !!b.enabled
+  }));
+  const hasLabs = store.subjects.some(s => (s.blockSize || 1) > 1);
+  if (hasLabs) generateTimetable();
+  saveStore();
+  const active = store.breaks.filter(b => b.enabled && b.afterPeriod < store.periods).length;
+  showBanner(warnings.length ? 'warn' : 'ok',
+    'Breaks & timings updated (starts ' + startTime + ', ' + periodMin + ' min/period, ' + active + ' active break' + (active === 1 ? '' : 's') + ').'
+    + (hasLabs ? ' Lab blocks re-checked against breaks.' : ''));
+  renderAll();
+}
+
+function applySettings(event) {
+  event.preventDefault();
+  const days = parseInt(document.getElementById('days').value, 10);
+  const periods = parseInt(document.getElementById('periods').value, 10);
+  const roomCount = parseInt(document.getElementById('roomCount').value, 10);
+  const labCount = parseInt(document.getElementById('labCount').value, 10);
+  const customRooms = document.getElementById('customRooms').value.trim();
+
+  if (days < 1 || days > 6 || periods < 1 || periods > 8) {
+    showBanner('err', 'Days must be 1-6 and periods per day must be 1-8.'); return;
+  }
+  if (!customRooms && (roomCount < 0 || roomCount > 30 || labCount < 0 || labCount > 20 || (roomCount + labCount) < 1)) {
+    showBanner('err', 'Please enter at least 1 classroom or lab room.'); return;
+  }
+  store.days = days;
+  store.periods = periods;
+  if (customRooms) {
+    const rooms = [];
+    const newTypes = {};
+    for (const r of customRooms.split(',')) {
+      const t = r.trim();
+      if (t && !rooms.some(x => x.toLowerCase() === t.toLowerCase())) {
+        rooms.push(t);
+        newTypes[t] = store.roomTypes[t] || (/\blab\b|^l\d+$/i.test(t) ? 'lab' : 'classroom');
+      }
+    }
+    if (rooms.length === 0) { showBanner('err', 'Please enter at least one classroom name.'); return; }
+    store.rooms = rooms;
+    store.roomTypes = newTypes;
+  } else {
+    store.rooms = [];
+    store.roomTypes = {};
+    for (let i = 1; i <= roomCount; i++) {
+      const r = 'R' + (100 + i);
+      store.rooms.push(r);
+      store.roomTypes[r] = 'classroom';
+    }
+    for (let i = 1; i <= labCount; i++) {
+      const r = 'L' + i;
+      store.rooms.push(r);
+      store.roomTypes[r] = 'lab';
+    }
+  }
+  undoStack = [];
+  generateTimetable();
+  saveStore();
+  const lCount = store.rooms.filter(r => getRoomType(r) === 'lab').length;
+  const cCount = store.rooms.length - lCount;
+  showBanner(warnings.length ? 'warn' : 'ok',
+    'Settings updated (' + days + ' days, ' + periods + ' periods/day, ' + cCount + ' classroom(s), ' + lCount + ' lab(s)). Timetable auto-generated & saved!');
+  renderAll();
+}
+
+function toggleRoomType(room) {
+  ensureStoreDefaults(store);
+  const next = getRoomType(room) === 'lab' ? 'classroom' : 'lab';
+  store.roomTypes[room] = next;
+  undoStack = [];
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok',
+    'Room ' + room + ' switched to ' + (next === 'lab' ? 'Lab' : 'Classroom') + '. Timetable re-generated!');
+  renderAll();
+}
+
+function updateMaxConsecutive() {
+  store.maxConsecutive = parseInt(document.getElementById('maxConsec').value, 10) || 0;
+  undoStack = [];
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok',
+    store.maxConsecutive > 0
+      ? 'Max consecutive periods set to ' + store.maxConsecutive + '/day. Timetable re-generated!'
+      : 'Max consecutive period limit removed. Timetable re-generated!');
+  renderAll();
+}
+
+function toggleFacultySlot(facultyName, day, period) {
+  const key = facultyName.toLowerCase();
+  if (!Array.isArray(store.facultyUnavailable[key])) store.facultyUnavailable[key] = [];
+  const slotId = day + '-' + period;
+  const idx = store.facultyUnavailable[key].indexOf(slotId);
+  if (idx >= 0) store.facultyUnavailable[key].splice(idx, 1);
+  else store.facultyUnavailable[key].push(slotId);
+  undoStack = [];
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok', 'Updated availability for ' + facultyName + '. Timetable re-generated!');
+  renderAll();
+}
+
+function toggleFacultyDay(facultyName, day) {
+  const key = facultyName.toLowerCase();
+  if (!Array.isArray(store.facultyUnavailable[key])) store.facultyUnavailable[key] = [];
+  const allBlocked = [];
+  for (let p = 0; p < store.periods; p++) allBlocked.push(day + '-' + p);
+  const everyBlocked = allBlocked.every(id => store.facultyUnavailable[key].includes(id));
+  if (everyBlocked) {
+    store.facultyUnavailable[key] = store.facultyUnavailable[key].filter(id => !allBlocked.includes(id));
+  } else {
+    for (const id of allBlocked) if (!store.facultyUnavailable[key].includes(id)) store.facultyUnavailable[key].push(id);
+  }
+  undoStack = [];
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok', (everyBlocked ? 'Unblocked ' : 'Blocked ') + DAY_NAMES[day] + ' for ' + facultyName + '. Timetable re-generated!');
+  renderAll();
+}
+
+function clearFacultyBlocks() {
+  const fac = document.getElementById('facSelect').value;
+  if (!fac) return;
+  delete store.facultyUnavailable[fac.toLowerCase()];
+  undoStack = [];
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok', 'Cleared all blocked slots for ' + fac + '. Timetable re-generated!');
+  renderAll();
+}
+
+function renderUnavailGrid() {
+  const sel = document.getElementById('facSelect');
+  const wrap = document.getElementById('unavailGridWrap');
+  const faculties = getFaculties();
+  if (faculties.length === 0) {
+    sel.innerHTML = '<option value="">No faculty added yet</option>';
+    wrap.innerHTML = '<div class="hint" style="padding:10px 0;">Add a subject &amp; faculty first to configure availability.</div>';
+    return;
+  }
+  const prev = sel.value;
+  sel.innerHTML = '';
+  for (const f of faculties) {
+    const cnt = getFacultyBlockedCount(f.name);
+    const opt = document.createElement('option');
+    opt.value = f.name;
+    opt.textContent = f.name + (cnt > 0 ? ' (' + cnt + ' blocked)' : '');
+    sel.appendChild(opt);
+  }
+  if (prev && faculties.some(f => f.name === prev)) sel.value = prev;
+  const activeFac = sel.value;
+
+  const table = document.createElement('table');
+  table.className = 'unavail-table';
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  const thD = document.createElement('th'); thD.textContent = 'Day (click to toggle)'; hr.appendChild(thD);
+  for (let p = 0; p < store.periods; p++) {
+    const th = document.createElement('th'); th.textContent = 'P' + (p + 1); hr.appendChild(th);
+  }
+  thead.appendChild(hr); table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  for (let d = 0; d < store.days; d++) {
+    const tr = document.createElement('tr');
+    const tdD = document.createElement('td');
+    const dayBtn = document.createElement('button');
+    dayBtn.type = 'button'; dayBtn.className = 'day-toggle-btn'; dayBtn.textContent = DAY_NAMES[d];
+    dayBtn.onclick = () => toggleFacultyDay(activeFac, d);
+    tdD.appendChild(dayBtn); tr.appendChild(tdD);
+    for (let p = 0; p < store.periods; p++) {
+      const td = document.createElement('td');
+      const blocked = isFacultyUnavailable(activeFac, d, p);
+      const cell = document.createElement('div');
+      cell.className = 'avail-cell ' + (blocked ? 'blocked' : 'free');
+      cell.textContent = blocked ? 'OFF' : 'OK';
+      cell.onclick = () => toggleFacultySlot(activeFac, d, p);
+      td.appendChild(cell); tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.innerHTML = '';
+  wrap.appendChild(table);
+}
+
+function toggleCustomYear() {
+  document.getElementById('customYearWrap').style.display =
+    document.getElementById('subYear').value === '__custom__' ? 'block' : 'none';
+}
+
+function addSubject(event) {
+  event.preventDefault();
+  const rawYear = document.getElementById('subYear').value;
+  const year = rawYear === '__custom__' ? document.getElementById('customYear').value.trim() : rawYear.trim();
+  const secStr = document.getElementById('subSections').value.trim() || 'A';
+  const name = document.getElementById('subName').value.trim();
+  const faculty = document.getElementById('subFac').value.trim();
+  const blockSize = parseInt(document.getElementById('subBlock').value, 10) || 1;
+  const periodsPerWeek = parseInt(document.getElementById('subPeriods').value, 10) || 4;
+  const code = document.getElementById('subCode').value.trim().toUpperCase() || autoCode(name);
+  const deptInput = document.getElementById('subDept').value.trim();
+
+  if (!name || !faculty) { showBanner('err', 'Subject name and faculty name are required.'); return; }
+  if (periodsPerWeek < 1 || periodsPerWeek > 48) { showBanner('err', 'Periods per week must be from 1 to 48.'); return; }
+
+  const existingFac = store.subjects.find(s => s.faculty.toLowerCase() === faculty.toLowerCase());
+  const department = deptInput || (existingFac ? existingFac.department : 'General');
+  const facName = existingFac ? existingFac.faculty : faculty;
+
+  const sections = [];
+  for (const part of secStr.split(',')) {
+    const s = part.trim().toUpperCase();
+    if (s && !sections.includes(s)) sections.push(s);
+  }
+  if (sections.length === 0) sections.push('A');
+
+  if (store.rooms.length === 0) store.rooms = ['R101', 'R102', 'R103'];
+
+  const addedLabels = [];
+  const skipped = [];
+  for (const sec of sections) {
+    const exists = store.subjects.some(s => s.code.toLowerCase() === code.toLowerCase() && s.year.toLowerCase() === year.toLowerCase() && s.section.toLowerCase() === sec.toLowerCase());
+    if (exists) { skipped.push(code + ' [' + classLabelOf(year, sec) + ']'); continue; }
+    store.subjects.push({ code, name, year, section: sec, faculty: facName, department, periodsPerWeek, blockSize });
+    addedLabels.push(classLabelOf(year, sec));
+  }
+
+  if (addedLabels.length === 0) {
+    showBanner('err', 'Already exists: ' + skipped.join(', ') + '. Use Edit on that row or choose a different code.');
+    return;
+  }
+
+  generateTimetable();
+  saveStore();
+  let msg = 'Added ' + code + (blockSize > 1 ? ' [Lab \u00d7' + blockSize + ']' : '') + ' (' + name + ') with ' + facName + ' for ' + addedLabels.join(', ') + ' — auto-generated & saved!';
+  if (skipped.length) msg += ' (Skipped existing: ' + skipped.join(', ') + ')';
+  showBanner(warnings.length ? 'warn' : 'ok', msg);
+  document.getElementById('subName').value = '';
+  document.getElementById('subFac').value = '';
+  document.getElementById('subCode').value = '';
+  document.getElementById('subDept').value = '';
+  document.getElementById('subName').focus();
+  renderAll();
+}
+
+function openEditModal(s) {
+  document.getElementById('editModalTitle').textContent = 'Edit ' + s.code + ' (' + classLabelOf(s.year, s.section) + ')';
+  document.getElementById('edOrigCode').value = s.code;
+  document.getElementById('edOrigYear').value = s.year;
+  document.getElementById('edOrigSection').value = s.section;
+  document.getElementById('edName').value = s.name;
+  document.getElementById('edFaculty').value = s.faculty;
+  document.getElementById('edDept').value = s.department;
+  document.getElementById('edPeriods').value = s.periodsPerWeek;
+  document.getElementById('edBlock').value = String(s.blockSize || 1);
+  document.getElementById('editModal').classList.add('open');
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('open');
+}
+
+function saveEditSubject(event) {
+  event.preventDefault();
+  const code = document.getElementById('edOrigCode').value;
+  const year = document.getElementById('edOrigYear').value;
+  const section = document.getElementById('edOrigSection').value;
+  const s = store.subjects.find(x => x.code.toLowerCase() === code.toLowerCase() && x.year.toLowerCase() === year.toLowerCase() && x.section.toLowerCase() === section.toLowerCase());
+  if (!s) { showBanner('err', 'Subject not found.'); return; }
+  const name = document.getElementById('edName').value.trim();
+  const faculty = document.getElementById('edFaculty').value.trim();
+  const dept = document.getElementById('edDept').value.trim() || 'General';
+  const periods = parseInt(document.getElementById('edPeriods').value, 10);
+  const blockSize = parseInt(document.getElementById('edBlock').value, 10);
+  if (!name || !faculty || periods < 1 || periods > 48 || blockSize < 1 || blockSize > 3) {
+    showBanner('err', 'Please check your subject values.'); return;
+  }
+  s.name = name; s.faculty = faculty; s.department = dept; s.periodsPerWeek = periods; s.blockSize = blockSize;
+  for (const other of store.subjects) {
+    if (other.faculty.toLowerCase() === faculty.toLowerCase()) other.department = dept;
+  }
+  closeEditModal();
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok', 'Updated ' + s.code + ' [' + classLabelOf(s.year, s.section) + '] and regenerated timetable!');
+  renderAll();
+}
+
+function removeSubject(code, year, section) {
+  const idx = store.subjects.findIndex(x => x.code.toLowerCase() === code.toLowerCase() && x.year.toLowerCase() === year.toLowerCase() && x.section.toLowerCase() === section.toLowerCase());
+  if (idx < 0) return;
+  store.subjects.splice(idx, 1);
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok', 'Removed ' + code + ' [' + classLabelOf(year, section) + '] and updated timetable automatically.');
+  renderAll();
+}
+
+function loadSample() {
+  if (store.rooms.length < 3) store.rooms = ['R101', 'R102', 'R103'];
+  let added = 0;
+  for (const s of INITIAL_SAVED_STATE.subjects) {
+    const exists = store.subjects.some(x => x.code.toLowerCase() === s.code.toLowerCase() && x.year.toLowerCase() === s.year.toLowerCase() && x.section.toLowerCase() === s.section.toLowerCase());
+    if (!exists) { store.subjects.push({ ...s }); added++; }
+  }
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok',
+    added > 0
+      ? 'Loaded multi-year sample with 2-period Labs (1st & 2nd Year, Sections A & B, ' + store.rooms.length + ' rooms) — auto-generated & saved!'
+      : 'Multi-year sample data is already loaded. Timetable refreshed!');
+  renderAll();
+}
+
+function regenerateNow() {
+  if (store.subjects.length === 0 || store.rooms.length === 0) {
+    showBanner('err', 'Please add at least one subject and one classroom first.'); return;
+  }
+  generateTimetable();
+  saveStore();
+  showBanner(warnings.length ? 'warn' : 'ok',
+    warnings.length ? 'Timetable regenerated with ' + warnings.length + ' warning(s).' : 'Timetable generated successfully.');
+  renderAll();
+}
+
+function assignManually(event) {
+  event.preventDefault();
+  const year = document.getElementById('asgYear').value.trim();
+  const section = document.getElementById('asgSec').value.trim();
+  const code = document.getElementById('asgCode').value.trim();
+  const day = parseInt(document.getElementById('asgDay').value, 10);
+  const period = parseInt(document.getElementById('asgPer').value, 10);
+  const room = document.getElementById('asgRoom').value.trim();
+
+  const s = store.subjects.find(x => x.code.toLowerCase() === code.toLowerCase() && x.year.toLowerCase() === year.toLowerCase() && x.section.toLowerCase() === section.toLowerCase());
+  if (!s) { showBanner('err', 'Subject ' + code + ' not found for ' + classLabelOf(year, section) + '.'); return; }
+  if (day < 1 || day > store.days || period < 1 || period > store.periods) {
+    showBanner('err', 'Day must be 1-' + store.days + ' and period must be 1-' + store.periods + '.'); return;
+  }
+  const conflict = findConflict(entries, s, day - 1, period - 1, room);
+  if (conflict) {
+    showBanner('err', 'CONFLICT at ' + DAY_NAMES[day - 1] + ' period ' + period + ': ' + conflict);
+    return;
+  }
+  entries.push({
+    day: day - 1, period: period - 1, room,
+    code: s.code, name: s.name, year: s.year, section: s.section.toUpperCase(),
+    classLabel: classLabelOf(s.year, s.section), faculty: s.faculty, department: s.department,
+    blockSize: s.blockSize || 1, _key: subjectKey(s)
+  });
+  showBanner('ok', 'Class assigned at ' + DAY_NAMES[day - 1] + ' period ' + period + ' in ' + room + '.');
+  renderAll();
+}
+
+function resetAll() {
+  store = ensureStoreDefaults({
+    days: 5, periods: 6, startTime: '09:00', periodMinutes: 50,
+    rooms: ['R101', 'R102', 'L1'],
+    roomTypes: { 'R101': 'classroom', 'R102': 'classroom', 'L1': 'lab' },
+    maxConsecutive: 3, facultyUnavailable: {},
+    breaks: defaultBreaks(), subjects: []
+  });
+  entries = [];
+  warnings = [];
+  undoStack = [];
+  saveStore();
+  showBanner('ok', 'All data cleared and saved (5 days x 6 periods, 2 classrooms + 1 lab, default breaks).');
+  renderAll();
+}
+
+function csvEscape(s) {
+  const str = String(s == null ? '' : s);
+  return /[",\n\r]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
+}
+
+function printTimetable() {
+  if (entries.length === 0) {
+    showBanner('err', 'No classes scheduled yet to print. Add subjects or load the sample first.');
+    return;
+  }
+  const modeLabel = viewMode === 'section' ? 'By Year & Section' : (viewMode === 'faculty' ? 'By Faculty' : 'By Room');
+  document.getElementById('printSub').textContent =
+    modeLabel + '  |  ' + store.days + ' days x ' + store.periods + ' periods  |  Starts ' + (store.startTime || '09:00');
+  try {
+    window.print();
+  } catch (err) {
+    showBanner('warn', 'Your browser blocked the print dialog. Use "Download PDF" instead or press Ctrl+P.');
+    return;
+  }
+  showBanner('ok', 'Print dialog opened (use Landscape orientation). If nothing popped up, click "Download PDF" or press Ctrl+P.');
+}
+
+function pdfEsc(str) {
+  return String(str == null ? '' : str)
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u00d7/g, 'x')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function hexToRgb01(hex) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16) / 255;
+  const g = parseInt(h.slice(2, 4), 16) / 255;
+  const b = parseInt(h.slice(4, 6), 16) / 255;
+  return r.toFixed(3) + ' ' + g.toFixed(3) + ' ' + b.toFixed(3);
+}
+
+function wrapPdfText(text, maxChars) {
+  const words = String(text || '').split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) { cur = w; }
+    else if ((cur + ' ' + w).length <= maxChars) { cur += ' ' + w; }
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 2).map(l => l.length > maxChars ? l.slice(0, maxChars - 1) + '.' : l);
+}
+
+function buildPdfBytes() {
+  // Landscape A4 in points
+  const W = 842, H = 595;
+  const margin = 28;
+  const { cols } = buildColumns(store);
+
+  // Collect tables matching current view & year filter
+  const tables = [];
+  if (viewMode === 'section') {
+    const classes = getClasses();
+    const yearsToShow = selectedYear === '__ALL__' ? null : selectedYear;
+    for (const c of classes) {
+      if (yearsToShow !== null && c.year !== yearsToShow) continue;
+      const list = entries.filter(e => e.classLabel.toLowerCase() === c.label.toLowerCase());
+      tables.push({
+        title: c.year ? (c.year + '  -  Section ' + c.section) : ('Section ' + c.label),
+        meta: list.length + ' periods / week  |  ' + store.days + ' days x ' + store.periods + ' periods',
+        list,
+        subFn: e => e.faculty,
+        badgeFn: e => e.room
+      });
+    }
+  } else if (viewMode === 'faculty') {
+    for (const f of getFaculties()) {
+      const list = entries.filter(e => e.faculty.toLowerCase() === f.name.toLowerCase());
+      tables.push({
+        title: f.name + ' (' + f.department + ')',
+        meta: list.length + ' periods / week  |  Faculty Timetable',
+        list,
+        subFn: e => e.classLabel,
+        badgeFn: e => e.room
+      });
+    }
+  } else {
+    const maxPerRoom = Math.max(1, store.days * store.periods);
+    for (const r of store.rooms) {
+      const list = entries.filter(e => e.room.toLowerCase() === r.toLowerCase());
+      const pct = Math.round((list.length / maxPerRoom) * 100);
+      const rKind = getRoomType(r) === 'lab' ? 'Lab' : 'Classroom';
+      tables.push({
+        title: rKind + ' ' + r,
+        meta: list.length + ' / ' + maxPerRoom + ' slots (' + pct + '% used)',
+        list,
+        subFn: e => e.faculty,
+        badgeFn: e => e.classLabel
+      });
+    }
+  }
+
+  // Compute proportional column widths
+  const dayW = 72;
+  const usableW = W - margin * 2 - dayW;
+  const units = cols.reduce((acc, c) => acc + (c.kind === 'period' ? 1.0 : 0.42), 0);
+  const colWidths = cols.map(c => usableW * ((c.kind === 'period' ? 1.0 : 0.42) / units));
+
+  const pageStreams = [];
+  for (const tbl of tables) {
+    const ops = [];
+    const drawRect = (x, y, w, h, fillHex, strokeHex) => {
+      ops.push('q');
+      if (fillHex) ops.push(hexToRgb01(fillHex) + ' rg');
+      if (strokeHex) ops.push(hexToRgb01(strokeHex) + ' RG 0.6 w');
+      ops.push(x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + w.toFixed(1) + ' ' + h.toFixed(1) + ' re ' + (fillHex && strokeHex ? 'B' : fillHex ? 'f' : 'S'));
+      ops.push('Q');
+    };
+    const drawText = (x, y, txt, size, bold, hex) => {
+      ops.push('BT ' + (bold ? '/F2 ' : '/F1 ') + size.toFixed(1) + ' Tf ' + hexToRgb01(hex) + ' rg 1 0 0 1 ' + x.toFixed(1) + ' ' + y.toFixed(1) + ' Tm (' + pdfEsc(txt) + ') Tj ET');
+    };
+
+    // Header banner
+    drawRect(margin, H - margin - 46, W - margin * 2, 46, '#1e3a8a', null);
+    drawText(margin + 14, H - margin - 22, tbl.title, 16, true, '#ffffff');
+    drawText(margin + 14, H - margin - 38, tbl.meta, 9.5, false, '#dbeafe');
+    drawText(W - margin - 180, H - margin - 22, 'Automated Time Table Generator', 9.5, true, '#bfdbfe');
+    drawText(W - margin - 180, H - margin - 38, 'Starts ' + (store.startTime || '09:00') + '  (' + (store.periodMinutes || 50) + ' min/period)', 8.5, false, '#e0e7ff');
+
+    const topY = H - margin - 60;
+    const hdrH = 32;
+    const bodyH = topY - hdrH - (margin + 22);
+    const rowH = bodyH / store.days;
+
+    // Header row
+    drawRect(margin, topY - hdrH, dayW, hdrH, '#f1f5f9', '#cbd5e1');
+    drawText(margin + 10, topY - 19, 'Day', 9.5, true, '#334155');
+    let cx = margin + dayW;
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+      const cw = colWidths[i];
+      if (col.kind === 'period') {
+        drawRect(cx, topY - hdrH, cw, hdrH, '#f1f5f9', '#cbd5e1');
+        drawText(cx + 6, topY - 14, col.label, 8.8, true, '#1e293b');
+        drawText(cx + 6, topY - 26, col.timeRange, 6.8, false, '#64748b');
+      } else {
+        const bg = col.type === 'lunch' ? '#ffedd5' : '#fef3c7';
+        const fg = col.type === 'lunch' ? '#9a3412' : '#92400e';
+        drawRect(cx, topY - hdrH, cw, hdrH, bg, '#cbd5e1');
+        drawText(cx + 4, topY - 14, col.type === 'lunch' ? 'Lunch' : 'Break', 7.2, true, fg);
+        drawText(cx + 3, topY - 26, col.durationMinutes + 'm', 6.5, false, fg);
+      }
+      cx += cw;
+    }
+
+    // Body rows
+    for (let d = 0; d < store.days; d++) {
+      const ry = topY - hdrH - (d + 1) * rowH;
+      drawRect(margin, ry, dayW, rowH, '#f8fafc', '#cbd5e1');
+      drawText(margin + 8, ry + rowH / 2 - 3, DAY_NAMES[d], 9.0, true, '#334155');
+      cx = margin + dayW;
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i];
+        const cw = colWidths[i];
+        if (col.kind === 'break') {
+          if (d === 0) {
+            const totalBH = rowH * store.days;
+            const by = topY - hdrH - totalBH;
+            const bg = col.type === 'lunch' ? '#fff7ed' : '#fffbeb';
+            const fg = col.type === 'lunch' ? '#c2410c' : '#b45309';
+            drawRect(cx, by, cw, totalBH, bg, '#cbd5e1');
+            // Rotated vertical label centered
+            const tx = cx + cw / 2 + 3;
+            const ty = by + totalBH / 2 - 22;
+            ops.push('BT /F2 8.5 Tf ' + hexToRgb01(fg) + ' rg 0 1 -1 0 ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ' Tm (' + pdfEsc(col.label) + ' ' + col.durationMinutes + 'm) Tj ET');
+          }
+          cx += cw;
+          continue;
+        }
+        const entry = tbl.list.find(e => e.day === d && e.period === col.periodIndex);
+        if (!entry) {
+          drawRect(cx, ry, cw, rowH, '#fcfdff', '#e2e8f0');
+          drawText(cx + cw / 2 - 9, ry + rowH / 2 - 3, 'Free', 7.5, false, '#cbd5e1');
+        } else {
+          const [bg, fg] = colorFor(entry.code);
+          drawRect(cx, ry, cw, rowH, '#ffffff', '#e2e8f0');
+          drawRect(cx + 3, ry + 3, cw - 6, rowH - 6, bg, null);
+          const maxChars = Math.max(10, Math.floor((cw - 12) / 4.3));
+          const titleLines = wrapPdfText(entry.name + ' (' + entry.code + ')' + (entry.blockSize > 1 ? ' [LAB]' : ''), maxChars);
+          let ty = ry + rowH - 14;
+          for (const line of titleLines) {
+            drawText(cx + 6, ty, line, 7.6, true, fg);
+            ty -= 9.5;
+          }
+          drawText(cx + 6, ty - 1, String(tbl.subFn(entry)).slice(0, maxChars + 2), 6.8, false, fg);
+          drawText(cx + 6, ry + 8, String(tbl.badgeFn(entry)).slice(0, maxChars + 2), 6.8, true, '#334155');
+        }
+        cx += cw;
+      }
+    }
+
+    // Footer
+    drawText(margin, margin + 4, 'Generated by Automated Time Table Generator (Offline)', 7.5, false, '#94a3b8');
+    pageStreams.push(ops.join('\n'));
+  }
+
+  // Assemble valid PDF 1.4 with accurate byte offsets
+  const objects = [];
+  const addObj = body => { objects.push(body); return objects.length; };
+  const catalogId = addObj(''); // placeholder 1
+  const pagesId = addObj('');   // placeholder 2
+  const f1Id = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const f2Id = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  const pageIds = [];
+  for (const stream of pageStreams) {
+    const contentId = addObj('<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream');
+    const pageId = addObj('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 ' + f1Id + ' 0 R /F2 ' + f2Id + ' 0 R >> >> /Contents ' + contentId + ' 0 R >>');
+    pageIds.push(pageId);
+  }
+  objects[catalogId - 1] = '<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>';
+  objects[pagesId - 1] = '<< /Type /Pages /Kids [' + pageIds.map(id => id + ' 0 R').join(' ') + '] /Count ' + pageIds.length + ' >>';
+
+  let out = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(out.length);
+    out += (i + 1) + ' 0 obj\n' + objects[i] + '\nendobj\n';
+  }
+  const xrefPos = out.length;
+  out += 'xref\n0 ' + (objects.length + 1) + '\n';
+  out += '0000000000 65535 f \n';
+  for (let i = 1; i <= objects.length; i++) {
+    out += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  }
+  out += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root ' + catalogId + ' 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n';
+
+  const bytes = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0x7f;
+  return { bytes, pageCount: pageIds.length };
+}
+
+function exportPdf() {
+  if (entries.length === 0) {
+    showBanner('err', 'No classes scheduled yet to export. Add subjects or click Load Multi-Year Sample first.');
+    return;
+  }
+  try {
+    const { bytes, pageCount } = buildPdfBytes();
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'timetable.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showBanner('ok', 'Downloaded timetable.pdf (' + pageCount + ' landscape page' + (pageCount === 1 ? '' : 's') + ').');
+  } catch (err) {
+    showBanner('err', 'Could not generate PDF: ' + err.message);
+  }
+}
+
+function exportCsv() {
+  const { cols } = buildColumns(store);
+  const timeByPeriod = {};
+  for (const c of cols) if (c.kind === 'period') timeByPeriod[c.periodIndex] = c.timeRange.replace('\u2013', '-');
+  const sorted = entries.slice().sort((a, b) =>
+    a.classLabel.localeCompare(b.classLabel) || a.day - b.day || a.period - b.period);
+  const rows = ['Year,Class,Day,Period,Time,Subject Code,Subject Name,Type,Faculty,Department,Room'];
+  for (const e of sorted) {
+    rows.push([
+      e.year, e.classLabel, DAY_NAMES[e.day], 'Period ' + (e.period + 1),
+      timeByPeriod[e.period] || '', e.code, e.name,
+      e.blockSize > 1 ? ('Lab (' + e.blockSize + 'p)') : 'Lecture',
+      e.faculty, e.department, e.room
+    ].map(csvEscape).join(','));
+  }
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'timetable.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showBanner('ok', 'Exported timetable.csv (' + sorted.length + ' scheduled rows).');
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'timetable-backup.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showBanner('ok', 'Downloaded timetable-backup.json.');
+}
+
+function importBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result));
+      if (!parsed || !Array.isArray(parsed.subjects) || !Array.isArray(parsed.rooms)) {
+        throw new Error('Invalid backup format');
+      }
+      store = ensureStoreDefaults(parsed);
+      undoStack = [];
+      generateTimetable();
+      saveStore();
+      showBanner('ok', 'Imported backup (' + store.subjects.length + ' subjects) and auto-generated timetable!');
+      renderAll();
+    } catch (err) {
+      showBanner('err', 'Could not import JSON: ' + err.message);
+    }
+    event.target.value = '';
+  };
+  reader.readAsText(file);
+}
+
+function colorFor(key) {
+  if (!colorMap.has(key)) colorMap.set(key, PALETTE[colorMap.size % PALETTE.length]);
+  return colorMap.get(key);
+}
+
+function setView(mode) {
+  viewMode = mode;
+  document.getElementById('tabSection').classList.toggle('active', mode === 'section');
+  document.getElementById('tabFaculty').classList.toggle('active', mode === 'faculty');
+  document.getElementById('tabRoom').classList.toggle('active', mode === 'room');
+  renderTimetables();
+}
+
+function setYearFilter(yr) {
+  selectedYear = yr;
+  renderTimetables();
+}
+
+function showBanner(level, message) {
+  const el = document.getElementById('banner');
+  if (!message) { el.className = 'banner'; el.textContent = ''; return; }
+  el.className = 'banner ' + (level === 'err' ? 'err' : level === 'warn' ? 'warn' : 'ok');
+  el.textContent = message;
+}
+
+function renderStats() {
+  const strip = document.getElementById('statsStrip');
+  if (entries.length === 0) { strip.style.display = 'none'; return; }
+  strip.style.display = 'grid';
+  const classes = getClasses();
+  const years = getYears();
+  const totalRoomSlots = Math.max(1, store.days * store.periods * store.rooms.length);
+  const utilPct = Math.round((entries.length / totalRoomSlots) * 100);
+  const labPeriods = entries.filter(e => e.blockSize > 1).length;
+  const facCounts = new Map();
+  for (const e of entries) facCounts.set(e.faculty, (facCounts.get(e.faculty) || 0) + 1);
+  let topFac = '-', topHrs = 0;
+  for (const [k, v] of facCounts.entries()) { if (v > topHrs) { topFac = k; topHrs = v; } }
+
+  const cards = [
+    { label: 'Scheduled Periods', value: String(entries.length), sub: classes.length + ' class(es) across ' + (years.length || 1) + ' year group(s)' },
+    { label: 'Room Utilization', value: utilPct + '%', sub: entries.length + ' / ' + totalRoomSlots + ' total room-slots' },
+    { label: 'Busiest Faculty', value: topFac, sub: topHrs + ' period' + (topHrs === 1 ? '' : 's') + ' / week' },
+    { label: 'Lab / Double Periods', value: String(labPeriods), sub: 'Never split across breaks' }
+  ];
+  strip.innerHTML = '';
+  for (const c of cards) {
+    const div = document.createElement('div'); div.className = 'stat-card';
+    const l = document.createElement('div'); l.className = 'stat-label'; l.textContent = c.label;
+    const v = document.createElement('div'); v.className = 'stat-value'; v.textContent = c.value;
+    const s = document.createElement('div'); s.className = 'stat-sub'; s.textContent = c.sub;
+    div.appendChild(l); div.appendChild(v); div.appendChild(s); strip.appendChild(div);
+  }
+}
+
+function getLabSessionEntries(anchor) {
+  if ((anchor.blockSize || 1) <= 1) return [anchor];
+  const sameDay = entries.filter(e =>
+    e.day === anchor.day &&
+    e.classLabel.toLowerCase() === anchor.classLabel.toLowerCase() &&
+    e.code.toLowerCase() === anchor.code.toLowerCase() &&
+    e.room === anchor.room
+  ).sort((a, b) => a.period - b.period);
+  // Group contiguous run containing anchor.period
+  const idx = sameDay.findIndex(e => e.period === anchor.period);
+  if (idx < 0) return [anchor];
+  let start = idx, end = idx;
+  while (start > 0 && sameDay[start - 1].period === sameDay[start].period - 1) start--;
+  while (end < sameDay.length - 1 && sameDay[end + 1].period === sameDay[end].period + 1) end++;
+  return sameDay.slice(start, end + 1);
+}
+
+function tryPlanMove(sourceAnchor, targetDay, targetPeriod) {
+  const block = getLabSessionEntries(sourceAnchor);
+  const blockLen = block.length;
+  const blockSet = new Set(block);
+  if (blockLen === 1 && sourceAnchor.day === targetDay && sourceAnchor.period === targetPeriod) {
+    return { ok: false, reason: 'Same slot' };
+  }
+  if (blockLen > 1 && block[0].day === targetDay && block[0].period === targetPeriod) {
+    return { ok: false, reason: 'Same slot' };
+  }
+
+  // Moving a multi-period Lab block: require empty contiguous window without crossing breaks
+  if (blockLen > 1) {
+    if (targetPeriod + blockLen > store.periods) return { ok: false, reason: 'Not enough periods left on this day' };
+    const rest = entries.filter(e => !blockSet.has(e));
+    const preferredRooms = [sourceAnchor.room, ...getOrderedRoomsFor(sourceAnchor).filter(r => r !== sourceAnchor.room)];
+    for (const room of preferredRooms) {
+      if (canPlaceBlock(rest, sourceAnchor, targetDay, targetPeriod, blockLen, room)) {
+        return {
+          ok: true,
+          mode: 'move-lab',
+          apply() {
+            const next = rest.slice();
+            for (let off = 0; off < blockLen; off++) {
+              next.push({ ...sourceAnchor, day: targetDay, period: targetPeriod + off, room });
+            }
+            return next;
+          },
+          summary: 'Moved ' + sourceAnchor.code + ' Lab (' + blockLen + 'p) to ' + DAY_NAMES[targetDay] + ' P' + (targetPeriod + 1) + '\u2013P' + (targetPeriod + blockLen) + ' in ' + room + '.'
+        };
+      }
+    }
+    return { ok: false, reason: 'Clash, break crossing, or no Lab room available' };
+  }
+
+  // Single-period lecture: check if target has a class in the same section
+  const targetEntry = entries.find(e =>
+    e.classLabel.toLowerCase() === sourceAnchor.classLabel.toLowerCase() &&
+    e.day === targetDay && e.period === targetPeriod);
+
+  if (!targetEntry) {
+    const rest = entries.filter(e => e !== sourceAnchor);
+    const preferredRooms = [sourceAnchor.room, ...getOrderedRoomsFor(sourceAnchor).filter(r => r !== sourceAnchor.room)];
+    for (const room of preferredRooms) {
+      if (canPlaceBlock(rest, sourceAnchor, targetDay, targetPeriod, 1, room)) {
+        return {
+          ok: true,
+          mode: 'move',
+          apply() {
+            return [...rest, { ...sourceAnchor, day: targetDay, period: targetPeriod, room }];
+          },
+          summary: 'Moved ' + sourceAnchor.code + ' to ' + DAY_NAMES[targetDay] + ' P' + (targetPeriod + 1) + ' (' + room + ').'
+        };
+      }
+    }
+    return { ok: false, reason: 'Faculty clash, unavailable, fatigue limit, or no room free' };
+  }
+
+  // Disallow swapping a single lecture directly onto a multi-period Lab cell
+  if ((targetEntry.blockSize || 1) > 1) {
+    return { ok: false, reason: 'Cannot swap a lecture into a multi-period Lab block' };
+  }
+
+  const rest = entries.filter(e => e !== sourceAnchor && e !== targetEntry);
+  const sRooms = [sourceAnchor.room, targetEntry.room, ...getOrderedRoomsFor(sourceAnchor).filter(r => r !== sourceAnchor.room && r !== targetEntry.room)];
+  const tRooms = [targetEntry.room, sourceAnchor.room, ...getOrderedRoomsFor(targetEntry).filter(r => r !== targetEntry.room && r !== sourceAnchor.room)];
+
+  for (const sr of sRooms) {
+    if (!canPlaceBlock(rest, sourceAnchor, targetDay, targetPeriod, 1, sr)) continue;
+    const withSource = [...rest, { ...sourceAnchor, day: targetDay, period: targetPeriod, room: sr }];
+    for (const tr of tRooms) {
+      if (canPlaceBlock(withSource, targetEntry, sourceAnchor.day, sourceAnchor.period, 1, tr)) {
+        return {
+          ok: true,
+          mode: 'swap',
+          apply() {
+            return [...withSource, { ...targetEntry, day: sourceAnchor.day, period: sourceAnchor.period, room: tr }];
+          },
+          summary: 'Swapped ' + sourceAnchor.code + ' \u21c4 ' + targetEntry.code + ' (' + DAY_NAMES[sourceAnchor.day] + ' P' + (sourceAnchor.period + 1) + ' \u21c4 ' + DAY_NAMES[targetDay] + ' P' + (targetPeriod + 1) + ').'
+        };
+      }
+    }
+  }
+  return { ok: false, reason: 'Swap causes faculty/room clash or violates availability/fatigue limit' };
+}
+
+function clearDragHighlights() {
+  document.querySelectorAll('.drop-valid, .drop-invalid, .drop-hover, .dragging').forEach(el => {
+    el.classList.remove('drop-valid', 'drop-invalid', 'drop-hover', 'dragging');
+  });
+}
+
+function undoLastMove() {
+  if (undoStack.length === 0) return;
+  entries = undoStack.pop();
+  showBanner('ok', 'Reverted last drag-and-drop move.');
+  renderAll();
+}
+
+function buildScheduleCard(titleText, metaText, list, subTextFn, badgeFn, enableDrag, sectionLabel) {
+  const card = document.createElement('div'); card.className = 'card section-card';
+  const title = document.createElement('div'); title.className = 'section-title';
+  const left = document.createElement('span'); left.textContent = titleText;
+  const right = document.createElement('span'); right.className = 'section-meta'; right.textContent = metaText;
+  title.appendChild(left); title.appendChild(right); card.appendChild(title);
+
+  const { cols } = buildColumns(store);
+  const table = document.createElement('table');
+  if (enableDrag && sectionLabel) table.dataset.sectionLabel = sectionLabel;
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  const thDay = document.createElement('th'); thDay.textContent = 'Day'; hr.appendChild(thDay);
+  for (const col of cols) {
+    const th = document.createElement('th');
+    if (col.kind === 'period') {
+      th.textContent = col.label;
+      const tm = document.createElement('span'); tm.className = 'th-time'; tm.textContent = col.timeRange; th.appendChild(tm);
+    } else {
+      th.className = col.type === 'lunch' ? 'th-break-lunch' : 'th-break-short';
+      th.textContent = col.type === 'lunch' ? 'Lunch' : 'Break';
+      const tm = document.createElement('span'); tm.className = 'th-time'; tm.textContent = col.timeRange; th.appendChild(tm);
+    }
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr); table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  for (let d = 0; d < store.days; d++) {
+    const tr = document.createElement('tr');
+    const tdDay = document.createElement('td'); tdDay.className = 'day'; tdDay.textContent = DAY_NAMES[d]; tr.appendChild(tdDay);
+    for (const col of cols) {
+      if (col.kind === 'break') {
+        if (d === 0) {
+          const tdB = document.createElement('td');
+          tdB.rowSpan = store.days;
+          tdB.className = 'break-col ' + (col.type === 'lunch' ? 'lunch' : 'short');
+          const v = document.createElement('div'); v.className = 'break-vertical'; v.textContent = col.label; tdB.appendChild(v);
+          const dur = document.createElement('div'); dur.className = 'break-dur-tag'; dur.textContent = col.durationMinutes + 'm'; tdB.appendChild(dur);
+          tr.appendChild(tdB);
+        }
+        continue;
+      }
+      const p = col.periodIndex;
+      const entry = list.find(e => e.day === d && e.period === p);
+      const td = document.createElement('td');
+      if (enableDrag) {
+        td.classList.add('slot-drop');
+        td.dataset.day = String(d);
+        td.dataset.period = String(p);
+        td.addEventListener('dragover', ev => {
+          if (!dragPayload || dragPayload.classLabel !== sectionLabel) return;
+          if (td.classList.contains('drop-valid')) {
+            ev.preventDefault();
+            ev.dataTransfer.dropEffect = 'move';
+            td.classList.add('drop-hover');
+          }
+        });
+        td.addEventListener('dragleave', () => td.classList.remove('drop-hover'));
+        td.addEventListener('drop', ev => {
+          ev.preventDefault();
+          if (!dragPayload || dragPayload.classLabel !== sectionLabel) return;
+          const plan = tryPlanMove(dragPayload, d, p);
+          clearDragHighlights();
+          const savedSource = dragPayload;
+          dragPayload = null;
+          if (!plan.ok) {
+            showBanner('err', 'Cannot move ' + savedSource.code + ': ' + plan.reason);
+            return;
+          }
+          undoStack.push(entries.map(e => ({ ...e })));
+          entries = plan.apply();
+          showBanner('ok', plan.summary + ' (Click Regenerate to re-optimize, or Undo Move.)');
+          renderAll();
+        });
+      }
+
+      if (!entry) { td.classList.add('empty'); td.textContent = 'Free'; }
+      else {
+        td.classList.add('filled');
+        const [bg, fg] = colorFor(entry.code);
+        const box = document.createElement('div'); box.className = 'slot-box';
+        box.style.background = bg; box.style.color = fg;
+        if (enableDrag) {
+          box.draggable = true;
+          box.title = 'Drag to move or swap this class';
+          box.addEventListener('dragstart', ev => {
+            dragPayload = entry;
+            box.classList.add('dragging');
+            ev.dataTransfer.effectAllowed = 'move';
+            ev.dataTransfer.setData('text/plain', entry.code);
+            table.querySelectorAll('td.slot-drop').forEach(cell => {
+              const cd = parseInt(cell.dataset.day, 10);
+              const cp = parseInt(cell.dataset.period, 10);
+              const plan = tryPlanMove(entry, cd, cp);
+              if (cd === entry.day && cp === entry.period) return;
+              cell.classList.add(plan.ok ? 'drop-valid' : 'drop-invalid');
+              if (!plan.ok) cell.title = plan.reason;
+            });
+          });
+          box.addEventListener('dragend', () => {
+            dragPayload = null;
+            clearDragHighlights();
+            table.querySelectorAll('td.slot-drop').forEach(cell => { cell.title = ''; });
+          });
+        }
+        const st = document.createElement('div'); st.className = 'slot-title';
+        st.textContent = entry.name + ' (' + entry.code + ')';
+        if (entry.blockSize > 1) {
+          const lb = document.createElement('span'); lb.className = 'badge-lab'; lb.textContent = 'LAB \u00d7' + entry.blockSize;
+          st.appendChild(lb);
+        }
+        const ss = document.createElement('div'); ss.className = 'slot-sub'; ss.textContent = subTextFn(entry);
+        const sr = document.createElement('div'); sr.className = 'slot-room'; sr.textContent = badgeFn(entry);
+        box.appendChild(st); box.appendChild(ss); box.appendChild(sr); td.appendChild(box);
+      }
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody); card.appendChild(table);
+  return card;
+}
+
+function renderTimetables() {
+  const filtersEl = document.getElementById('yearFilters');
+  const area = document.getElementById('tablesArea');
+  area.innerHTML = '';
+
+  if (entries.length === 0) {
+    filtersEl.style.display = 'none';
+    area.innerHTML = '<div class="card"><div class="empty-state">No classes scheduled yet. Add a subject &amp; faculty above (or click <strong>Load Multi-Year Sample</strong>) &mdash; the timetable generates automatically and auto-saves!</div></div>';
+    return;
+  }
+
+  const classes = getClasses();
+  const distinctYears = [];
+  for (const c of classes) if (!distinctYears.includes(c.year)) distinctYears.push(c.year);
+
+  if (selectedYear !== '__ALL__' && !distinctYears.includes(selectedYear)) selectedYear = '__ALL__';
+
+  if (viewMode === 'section' && distinctYears.length > 1) {
+    filtersEl.style.display = 'flex';
+    filtersEl.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.className = 'filter-pill' + (selectedYear === '__ALL__' ? ' active' : '');
+    allBtn.textContent = 'All Years (' + distinctYears.length + ')';
+    allBtn.onclick = () => setYearFilter('__ALL__');
+    filtersEl.appendChild(allBtn);
+    for (const y of distinctYears) {
+      const b = document.createElement('button');
+      b.className = 'filter-pill' + (selectedYear === y ? ' active' : '');
+      b.textContent = y || 'General';
+      b.onclick = () => setYearFilter(y);
+      filtersEl.appendChild(b);
+    }
+  } else {
+    filtersEl.style.display = 'none';
+  }
+
+  if (viewMode === 'section') {
+    const yearsToShow = selectedYear === '__ALL__' ? distinctYears : [selectedYear];
+    for (const yr of yearsToShow) {
+      const yearClasses = classes.filter(c => c.year === yr);
+      if (yearClasses.length === 0) continue;
+      if (yr || distinctYears.length > 1) {
+        const heading = document.createElement('div');
+        heading.className = 'year-heading';
+        heading.textContent = (yr || 'General Classes') + '  (' + yearClasses.length + ' section' + (yearClasses.length === 1 ? '' : 's') + ')';
+        area.appendChild(heading);
+      }
+      for (const c of yearClasses) {
+        const list = entries.filter(e => e.classLabel.toLowerCase() === c.label.toLowerCase());
+        area.appendChild(buildScheduleCard(yr ? ('Section ' + c.section) : ('Section ' + c.label), list.length + ' periods / week', list, e => e.faculty, e => e.room, true, c.label));
+      }
+    }
+  } else if (viewMode === 'faculty') {
+    for (const f of getFaculties()) {
+      const list = entries.filter(e => e.faculty.toLowerCase() === f.name.toLowerCase());
+      area.appendChild(buildScheduleCard(f.name + ' (' + f.department + ')', list.length + ' periods / week', list, e => e.classLabel, e => e.room, false, ''));
+    }
+  } else {
+    const maxPerRoom = Math.max(1, store.days * store.periods);
+    for (const r of store.rooms) {
+      const list = entries.filter(e => e.room.toLowerCase() === r.toLowerCase());
+      const pct = Math.round((list.length / maxPerRoom) * 100);
+      const rKind = getRoomType(r) === 'lab' ? 'Lab' : 'Classroom';
+      area.appendChild(buildScheduleCard(rKind + ' ' + r, list.length + ' / ' + maxPerRoom + ' slots (' + pct + '% used)', list, e => e.faculty, e => e.classLabel, false, ''));
+    }
+  }
+  document.getElementById('undoBtn').style.display = undoStack.length > 0 ? 'inline-block' : 'none';
+  document.getElementById('dragHint').style.display = viewMode === 'section' ? 'block' : 'none';
+}
+
+function renderAll() {
+  ensureStoreDefaults(store);
+  const years = getYears();
+  const labCount = store.rooms.filter(r => getRoomType(r) === 'lab').length;
+  const clsCount = store.rooms.length - labCount;
+  const yearText = years.length > 0 ? (' \u2022 ' + years.length + ' year' + (years.length === 1 ? '' : 's')) : '';
+  document.getElementById('summaryPill').textContent =
+    store.days + ' days \u00d7 ' + store.periods + ' periods \u2022 ' + clsCount + ' room' + (clsCount === 1 ? '' : 's') + ' + ' + labCount + ' lab' + (labCount === 1 ? '' : 's') + yearText;
+
+  const savedPill = document.getElementById('savedPill');
+  if (savedAt) { savedPill.style.display = 'inline-block'; savedPill.textContent = 'Auto-saved ' + savedAt; }
+  else { savedPill.style.display = 'none'; }
+
+  document.getElementById('days').value = store.days;
+  document.getElementById('periods').value = store.periods;
+  document.getElementById('roomCount').value = clsCount;
+  document.getElementById('labCount').value = labCount;
+  document.getElementById('maxConsec').value = String(store.maxConsecutive || 0);
+  renderBreakEditor();
+  renderUnavailGrid();
+
+  const chips = document.getElementById('roomChips');
+  chips.innerHTML = '';
+  for (const r of store.rooms) {
+    const isLab = getRoomType(r) === 'lab';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip' + (isLab ? ' room-lab' : '');
+    btn.title = 'Click to switch ' + r + ' to ' + (isLab ? 'Classroom' : 'Lab');
+    btn.onclick = () => toggleRoomType(r);
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = r;
+    const kindSpan = document.createElement('span');
+    kindSpan.className = 'chip-kind';
+    kindSpan.textContent = isLab ? 'Lab' : 'Room';
+    btn.appendChild(nameSpan);
+    btn.appendChild(kindSpan);
+    chips.appendChild(btn);
+  }
+
+  const warnBox = document.getElementById('warningsBox');
+  if (warnings.length > 0) {
+    warnBox.style.display = 'block';
+    const title = document.createElement('strong'); title.textContent = 'Some periods could not fit (check hints below):';
+    const ul = document.createElement('ul');
+    for (const w of warnings) { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); }
+    warnBox.innerHTML = ''; warnBox.appendChild(title); warnBox.appendChild(ul);
+  } else {
+    warnBox.style.display = 'none'; warnBox.innerHTML = '';
+  }
+
+  const subCard = document.getElementById('subjectsCard');
+  const tbody = document.getElementById('subjectsTbody');
+  tbody.innerHTML = '';
+  if (store.subjects.length === 0) {
+    subCard.style.display = 'none';
+  } else {
+    subCard.style.display = 'block';
+    document.getElementById('subjectCountPill').textContent = store.subjects.length + ' subject' + (store.subjects.length === 1 ? '' : 's');
+    for (const s of store.subjects) {
+      const tr = document.createElement('tr');
+      const tdYear = document.createElement('td');
+      const tag = document.createElement('span'); tag.className = 'year-tag'; tag.textContent = s.year || 'General';
+      tdYear.appendChild(tag); tr.appendChild(tdYear);
+      const vals = [s.section, s.code, s.name, (s.blockSize || 1) > 1 ? ('Lab \u00d7' + s.blockSize) : 'Lecture', s.faculty, s.department, String(s.periodsPerWeek)];
+      vals.forEach((txt, i) => {
+        const td = document.createElement('td');
+        if (i === 0 || i === 6) td.className = 'num';
+        td.textContent = txt; tr.appendChild(td);
+      });
+      const tdAct = document.createElement('td'); tdAct.className = 'num';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button'; editBtn.className = 'btn-sm btn-edit-sm'; editBtn.textContent = 'Edit';
+      editBtn.onclick = () => openEditModal(s);
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button'; rmBtn.className = 'btn-danger-sm'; rmBtn.textContent = 'Remove';
+      rmBtn.onclick = () => removeSubject(s.code, s.year, s.section);
+      tdAct.appendChild(editBtn); tdAct.appendChild(rmBtn); tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    }
+  }
+
+  renderStats();
+  document.getElementById('rawOutput').textContent = buildRawOutput();
+  renderTimetables();
+}
+
+store = loadStore();
+generateTimetable();
+saveStore();
+renderAll();
+</script>
+</body>
+</html>
